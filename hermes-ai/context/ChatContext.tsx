@@ -34,6 +34,8 @@ interface ChatContextType {
 }
 
 const STORAGE_KEY = "fwinobox_ai_conversations_v1";
+const DEFAULT_ACTIVE_MODEL = "cx/gpt-6-luna";
+const NINEROUTER_MODEL_PATTERN = /^(gemini|cx|oc)\//;
 
 // Fixed static timestamp prevents server/client hydration mismatch
 const DEFAULT_TIMESTAMP = 1731570000000;
@@ -101,7 +103,7 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
             return parsed[0].id;
           }
         }
-      } catch {}
+      } catch { }
     }
     return DEFAULT_CONVERSATION.id;
   });
@@ -110,20 +112,24 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
   const [isThinking, setIsThinking] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
-  const [activeModel, setActiveModelState] = useState("ag/gemini-4-hydrogen-tiered-high");
+  const [activeModel, setActiveModelState] = useState(DEFAULT_ACTIVE_MODEL);
 
   useEffect(() => {
     try {
       const saved = localStorage.getItem("fwinobox_active_model");
-      if (saved) setActiveModelState(saved);
-    } catch {}
+      if (saved && NINEROUTER_MODEL_PATTERN.test(saved)) {
+        window.setTimeout(() => setActiveModelState(saved), 0);
+      } else {
+        localStorage.setItem("fwinobox_active_model", DEFAULT_ACTIVE_MODEL);
+      }
+    } catch { }
   }, []);
 
   const setActiveModel = useCallback((model: string) => {
     setActiveModelState(model);
     try {
       localStorage.setItem("fwinobox_active_model", model);
-    } catch {}
+    } catch { }
   }, []);
 
   const abortControllerRef = useRef<AbortController | null>(null);
@@ -332,7 +338,14 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
         });
 
         if (!response.ok) {
-          throw new Error(`HTTP error! status: ${response.status}`);
+          const errorBody = (await response.json().catch(() => null)) as
+            | { error?: unknown }
+            | null;
+          const message =
+            typeof errorBody?.error === "string"
+              ? errorBody.error
+              : `HTTP error! status: ${response.status}`;
+          throw new Error(message);
         }
 
         setIsThinking(false);
@@ -394,7 +407,9 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
 
         const errorMessage = isFetchFail
           ? "⚠️ Tidak dapat terhubung ke server Fwinobox AI (port 3000 offline).\n\nPastikan server lokal sedang berjalan dengan menjalankan **Start-Fwinobox.bat**, lalu coba kembali."
-          : "Maaf, terjadi kendala saat menghubungkan ke Fwinobox AI. Silakan coba kembali.";
+          : err instanceof Error && err.message
+            ? err.message
+            : "Maaf, terjadi kendala saat menghubungkan ke Fwinobox AI. Silakan coba kembali.";
 
         setConversations((prev) =>
           prev.map((c) => {
@@ -404,10 +419,10 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
               messages: c.messages.map((m) =>
                 m.id === assistantMsgId
                   ? {
-                      ...m,
-                      content: m.content || errorMessage,
-                      status: "error",
-                    }
+                    ...m,
+                    content: m.content || errorMessage,
+                    status: "error",
+                  }
                   : m
               ),
             };

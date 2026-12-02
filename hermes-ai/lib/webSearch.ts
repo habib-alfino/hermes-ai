@@ -227,18 +227,6 @@ export async function absorbMultiWebKnowledge(
   }
 
   let savedNotePath: string | undefined;
-  let topArticle: WebArticle | null = null;
-
-  // Fetch the full content of the top official website result
-  const topWebResult = uniqueResults.find((r) => r.sourceType === "web") || uniqueResults[0];
-  if (topWebResult && topWebResult.url) {
-    try {
-      topArticle = await fetchWebContent(topWebResult.url);
-    } catch {
-      // Continue without full page extraction if blocked
-    }
-  }
-
   // Save the absorbed multi-source knowledge into Obsidian
   if (saveToObsidian && uniqueResults.length > 0) {
     const safeTitle = query
@@ -258,17 +246,6 @@ export async function absorbMultiWebKnowledge(
 ---
 
 `;
-
-    if (topArticle && topArticle.content) {
-      noteContent += `## 📄 Konten Utama dari Situs Resmi: [${topArticle.title}](${topArticle.url})
-> Sumber: \`${topArticle.domain}\`
-
-${topArticle.content.slice(0, 3000)}
-
----
-
-`;
-    }
 
     noteContent += `## 🌐 Sumber-Sumber Web yang Diserap:\n\n`;
 
@@ -294,7 +271,7 @@ ${topArticle.content.slice(0, 3000)}
     results: uniqueResults,
     savedNotePath,
     timestamp: new Date().toISOString(),
-    topArticle,
+    topArticle: null,
   };
 }
 
@@ -351,6 +328,15 @@ export function shouldPerformWebSearch(query: string): boolean {
     return true;
   }
 
+  // Time-sensitive factual questions need live sources, while ordinary chat,
+  // arithmetic, and general explanations should go directly to the model.
+  if (
+    /\b(presiden|pemimpin|perusahaan|software|versi|rilis|rilis|stock|saham|kurs|weather|cuaca)\b/i.test(lower) &&
+    /\b(saat ini|terbaru|hari ini|tahun ini|current|latest|now)\b/i.test(lower)
+  ) {
+    return true;
+  }
+
   // 4. Framework / Software installation queries that need live official documentation
   const installTriggers = [
     "cara install",
@@ -363,68 +349,6 @@ export function shouldPerformWebSearch(query: string): boolean {
   ];
 
   if (installTriggers.some((trigger) => lower.includes(trigger))) {
-    return true;
-  }
-
-  // 5. Knowledge, factual, concept, tutorial, and comparison questions
-  const knowledgeTriggers = [
-    "apa itu",
-    "apa maksud",
-    "apa arti",
-    "pengertian",
-    "definisi",
-    "apakah ",
-    "siapa ",
-    "siapakah ",
-    "berapa ",
-    "berapakah ",
-    "kapan ",
-    "kapankah ",
-    "dimana ",
-    "di mana ",
-    "dimanakah ",
-    "sebutkan ",
-    "daftar ",
-    "bagaimana cara",
-    "gimana cara",
-    "cara membuat",
-    "cara bikin",
-    "cara kerja",
-    "perbedaan ",
-    "beda ",
-    "vs ",
-    "sejarah ",
-    "kelebihan ",
-    "kekurangan ",
-    "tutorial",
-    "panduan",
-    "rekomendasi",
-    "fungsi ",
-    "manfaat ",
-    "kenapa ",
-    "mengapa ",
-    "contoh ",
-    "jelaskan ",
-    "explain ",
-    "what is ",
-    "who is ",
-    "who was ",
-    "when did ",
-    "when was ",
-    "where is ",
-    "how many ",
-    "how much ",
-    "how tall ",
-    "how does ",
-    "why does ",
-  ];
-
-  if (knowledgeTriggers.some((trigger) => lower.includes(trigger))) {
-    return true;
-  }
-
-  // 6. Any general factual question ending with '?' that isn't pure casual chat
-  if (lower.endsWith("?") && lower.length >= 10) {
     return true;
   }
 

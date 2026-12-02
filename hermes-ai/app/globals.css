@@ -344,6 +344,9 @@
   .mr-1 {
     margin-right: var(--spacing);
   }
+  .mb-0\.5 {
+    margin-bottom: calc(var(--spacing) * 0.5);
+  }
   .mb-1 {
     margin-bottom: var(--spacing);
   }
@@ -446,6 +449,9 @@
   .h-screen {
     height: 100vh;
   }
+  .max-h-\[75vh\] {
+    max-height: 75vh;
+  }
   .max-h-\[200px\] {
     max-height: 200px;
   }
@@ -493,6 +499,9 @@
   }
   .w-72 {
     width: calc(var(--spacing) * 72);
+  }
+  .w-80 {
+    width: calc(var(--spacing) * 80);
   }
   .w-full {
     width: 100%;
@@ -706,6 +715,9 @@
   .border-l-4 {
     border-left-style: var(--tw-border-style);
     border-left-width: 4px;
+  }
+  .border-transparent {
+    border-color: transparent;
   }
   .border-zinc-500 {
     border-color: var(--color-zinc-500);

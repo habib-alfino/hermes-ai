@@ -35,42 +35,6 @@ function checkNineRouterReady() {
   });
 }
 
-// Check if Ollama backend is online
-function checkOllamaReady() {
-  return new Promise((resolve) => {
-    const req = http.get("http://127.0.0.1:11434/v1/models", (res) =>
-      resolve(res.statusCode < 500)
-    );
-    req.on("error", () => resolve(false));
-    req.setTimeout(1000, () => {
-      req.destroy();
-      resolve(false);
-    });
-  });
-}
-
-// Check if Hermes local LLM backend is online
-function checkLlmReady() {
-  return new Promise((resolve) => {
-    const req = http.get(
-      "http://127.0.0.1:18434/v1/models",
-      { headers: { Authorization: "Bearer 6xcq5LFBTUHkN-8VjjTRb_XLX-GephFj" } },
-      (res) => resolve(res.statusCode < 500)
-    );
-    req.on("error", () => resolve(false));
-    req.setTimeout(1000, () => {
-      req.destroy();
-      resolve(false);
-    });
-  });
-}
-
-function findOllamaExe() {
-  const localOllama = path.join(process.env.LOCALAPPDATA || "", "Programs\\Ollama\\ollama.exe");
-  if (fs.existsSync(localOllama)) return localOllama;
-  return null;
-}
-
 // Find Chrome or Edge executable
 function findBrowserExe() {
   const possiblePaths = [
@@ -91,42 +55,10 @@ function findBrowserExe() {
 async function main() {
   console.log("Checking Fwinobox AI system status...");
 
-  // 1. Ensure AI backend is running (9Router 20128 -> Ollama 11434 -> Hermes 18434)
+  // 1. Check the Nine Router backend; never start a local model fallback.
   const isNineRouterOnline = await checkNineRouterReady();
   if (!isNineRouterOnline) {
-    let isOllamaOnline = await checkOllamaReady();
-    if (!isOllamaOnline) {
-      const ollamaExe = findOllamaExe();
-      if (ollamaExe) {
-        console.log("Starting Ollama AI engine in background...");
-        try {
-          spawn(ollamaExe, ["serve"], { stdio: "ignore", detached: true }).unref();
-        } catch {}
-        let attempts = 0;
-        while (!isOllamaOnline && attempts < 15) {
-          await new Promise((r) => setTimeout(r, 500));
-          isOllamaOnline = await checkOllamaReady();
-          attempts++;
-        }
-      }
-    }
-
-    if (!isOllamaOnline) {
-      let isLlmOnline = await checkLlmReady();
-      if (!isLlmOnline) {
-        console.log("Starting Hermes fallback AI model backend in background...");
-        try {
-          execSync('start explorer.exe shell:AppsFolder\\NousResearchInc.HermesAgent_sznbd6dv1j3v4!HermesBundled');
-        } catch {}
-
-        let llmAttempts = 0;
-        while (!isLlmOnline && llmAttempts < 25) {
-          await new Promise((r) => setTimeout(r, 600));
-          isLlmOnline = await checkLlmReady();
-          llmAttempts++;
-        }
-      }
-    }
+    console.warn("Nine Router is offline. Chat requests will show an availability error.");
   }
 
   // 2. Ensure web server is running

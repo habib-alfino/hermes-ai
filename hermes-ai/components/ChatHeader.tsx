@@ -11,40 +11,28 @@ import {
 
 const MODELS = [
   {
-    id: "ag/gemini-4-hydrogen-tiered-high",
+    id: "cx/gpt-6-luna",
+    label: "GPT-6 Luna",
+    badge: "OpenAI Codex • Connected",
+    desc: "Model Codex yang aktif di Nine Router",
+  },
+  {
+    id: "gemini/gemini-4-hydrogen",
     label: "Gemini 4 Hydrogen",
-    badge: "9Router • Smart",
-    desc: "Cerdas, seimbang, & akurat untuk analisis mendalam",
+    badge: "Gemini • Connected",
+    desc: "Gemini 4 Hydrogen melalui provider Gemini yang aktif",
   },
   {
-    id: "ag/gemini-3.8-flash",
-    label: "Gemini 3.8 Flash",
-    badge: "9Router • Fast",
-    desc: "Respons super cepat & hemat kuota untuk chat harian",
+    id: "oc/deepseek-v4.1-flash-free",
+    label: "DeepSeek V4.1 Flash",
+    badge: "9Router • Free",
+    desc: "Model Nine Router gratis yang aktif dan cepat",
   },
   {
-    id: "ag/claude-sonnet-5-5",
-    label: "Claude Sonnet 5.5",
-    badge: "9Router • Coding",
-    desc: "Terbaik untuk coding, arsitektur, & penulisan teknis",
-  },
-  {
-    id: "ag/gpt-oss-120b-medium",
-    label: "GPT-OSS 120B",
-    badge: "9Router • Reasoning",
-    desc: "Model penalaran terbuka skala besar via Antigravity",
-  },
-  {
-    id: "ollama/qwen2.5:3b",
-    label: "Qwen 2.5 (3B)",
-    badge: "Ollama • Offline",
-    desc: "100% lokal di perangkat tanpa internet",
-  },
-  {
-    id: "hermes/local",
-    label: "Hermes Qwen 0.5B",
-    badge: "Desktop • Lite",
-    desc: "Model cadangan ultra-ringan dari Hermes Desktop",
+    id: "oc/mimo-v2.6-flash-free",
+    label: "MiMo V2.6 Flash",
+    badge: "9Router • Free",
+    desc: "Model Nine Router gratis dengan respons cepat",
   },
 ];
 
@@ -88,6 +76,8 @@ export function ChatHeader() {
     return () => clearInterval(interval);
   }, []);
 
+  const selectedModelId = activeModel;
+
   return (
     <header className="sticky top-0 z-30 flex items-center justify-between h-14 px-4 bg-zinc-950/80 backdrop-blur-md border-b border-zinc-800/80">
       {/* Left: Mobile hamburger & Model selector */}
@@ -107,7 +97,7 @@ export function ChatHeader() {
             className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-zinc-900/90 hover:bg-zinc-800/90 border border-zinc-800 text-xs font-medium text-zinc-200 transition-all shadow-sm"
           >
             <SparklesIcon className="w-3.5 h-3.5 text-zinc-300" />
-            <span>{MODELS.find((m) => m.id === activeModel)?.label || activeModel}</span>
+            <span>{MODELS.find((m) => m.id === selectedModelId)?.label || activeModel}</span>
             <ChevronDownIcon
               className={`w-3.5 h-3.5 text-zinc-400 transition-transform ${
                 isModelDropdownOpen ? "rotate-180" : ""
@@ -135,7 +125,7 @@ export function ChatHeader() {
                       setIsModelDropdownOpen(false);
                     }}
                     className={`w-full text-left p-2.5 rounded-xl transition-all mb-0.5 ${
-                      activeModel === m.id
+                      selectedModelId === m.id
                         ? "bg-zinc-800 border border-zinc-700 text-white"
                         : "hover:bg-zinc-800/60 text-zinc-300 border border-transparent"
                     }`}
@@ -160,17 +150,17 @@ export function ChatHeader() {
         {/* Obsidian Brain Badge */}
         <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-zinc-900 border border-zinc-800 text-[11px] font-medium text-zinc-300">
           <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
-          <span>🧠 Obsidian: <span className="text-white font-semibold">{vaultInfo?.vaultName || "HermesBrain"}</span> ({vaultInfo?.totalNotes ?? "..."})</span>
+          <span>Obsidian Brain<span className="text-white font-semibold">{vaultInfo?.vaultName || "HermesBrain"}</span> ({vaultInfo?.totalNotes ?? "..."})</span>
         </div>
 
         {/* AI Engine Status Badge */}
         {llmInfo?.isOnline ? (
-          <div className="hidden md:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-zinc-900 border border-zinc-800 text-[11px] font-medium text-zinc-300" title="Model AI Lokal Siap Menjawab">
+          <div className="hidden md:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-zinc-900 border border-zinc-800 text-[11px] font-medium text-zinc-300" title="Nine Router siap menjawab">
             <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
             <span>⚡ AI Engine: Online</span>
           </div>
         ) : (
-          <div className="hidden md:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-zinc-900 border border-zinc-800 text-[11px] font-medium text-zinc-400" title="AI Backend Offline">
+          <div className="hidden md:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-zinc-900 border border-zinc-800 text-[11px] font-medium text-zinc-400" title="Nine Router offline">
             <span className="w-1.5 h-1.5 rounded-full bg-zinc-500" />
             <span>⚠️ AI Engine: Offline</span>
           </div>
@@ -179,13 +169,13 @@ export function ChatHeader() {
         {/* Multilingual Badge */}
         <div className="hidden lg:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-zinc-900 border border-zinc-800 text-[11px] font-medium text-zinc-300">
           <span className="w-1.5 h-1.5 rounded-full bg-zinc-400" />
-          <span>🌐 Semua Bahasa</span>
+          <span>All Languages</span>
         </div>
 
         {/* Web Ingestion Badge */}
         <div className="hidden xl:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-zinc-900 border border-zinc-800 text-[11px] font-medium text-zinc-300" title="Tempel URL web apa saja untuk diserap ke Obsidian">
           <span className="w-1.5 h-1.5 rounded-full bg-zinc-400" />
-          <span>🔍 Serap Web: Aktif</span>
+          <span>Web Explore</span>
         </div>
       </div>
 

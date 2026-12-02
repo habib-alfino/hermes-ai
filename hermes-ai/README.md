@@ -77,3 +77,16 @@ npm run start
 ```
 
 Open [http://localhost:3000](http://localhost:3000) in your browser to start chatting with **Hermes AI**.
+
+## AI Provider
+
+Chat completions use Nine Router only. There is no Ollama or other local-model fallback.
+Configure the Nine Router connection in `hermes-ai/.env.local`:
+
+```env
+NINEROUTER_URL=http://127.0.0.1:20128/v1
+NINEROUTER_API_KEY=your-nine-router-api-key
+NINEROUTER_MODEL=cx/gpt-6-luna
+```
+
+Keep the API key private. If Nine Router is unavailable, the chat reports an error instead of switching to a local model.

@@ -28,6 +28,58 @@ interface MessagePayload {
 
 type SupportedLang = "id" | "en" | "ja" | "zh" | "es" | "fr" | "de" | "ar" | "ru" | "ko" | "jv";
 
+function isRepetitiveText(text: string): boolean {
+  const normalized = text.replace(/\s+/g, " ").trim();
+  if (!normalized) return false;
+
+  const sentences = normalized
+    .split(/[.!?\n]+/)
+    .map((sentence) => sentence.replace(/[^\p{L}\p{N}]+/gu, " ").trim().toLowerCase())
+    .filter((sentence) => sentence.length >= 12);
+
+  if (sentences.length >= 3) {
+    const recent = sentences.slice(-5);
+    const counts = new Map<string, number>();
+    for (const sentence of recent) {
+      const count = (counts.get(sentence) || 0) + 1;
+      if (count >= 2) return true;
+      counts.set(sentence, count);
+    }
+  }
+
+  const words = normalized
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s]+/gu, " ")
+    .split(/\s+/)
+    .filter(Boolean);
+
+  if (words.length >= 24) {
+    for (let size = 6; size <= 10; size++) {
+      const counts = new Map<string, number>();
+      for (let i = words.length - 30; i <= words.length - size; i++) {
+        if (i < 0) i = 0;
+        const ngram = words.slice(i, i + size).join(" ");
+        const count = (counts.get(ngram) || 0) + 1;
+        if (count >= 2) return true;
+        counts.set(ngram, count);
+      }
+    }
+  }
+
+  return false;
+}
+
+function isCodeRequest(text: string): boolean {
+  return (
+    /\b(code|coding|kode|program|script|function|fungsi|class|komponen|component|api|endpoint|bug|debug|refactor|implement|unit test|typescript|javascript|python|html|css|sql|golang|rust|java|react|next\.?js)\b/i.test(
+      text
+    ) ||
+    /\b(buat|bikin|tulis|write|create|build|fix|perbaiki|ubah|generate)\b.{0,30}\b(website|web app|aplikasi|app|login page|halaman|fitur)\b/i.test(
+      text
+    )
+  );
+}
+
 // Detect user's input language automatically
 function detectLanguage(text: string): SupportedLang {
   const t = text.trim();
@@ -172,7 +224,7 @@ function tryHandleGreetings(query: string, lang: SupportedLang): string | null {
 ✅ **Status Sistem**: Normal & Responsif
 🧠 **Obsidian Brain**: Terhubung ke \`${stats.vaultPath}\` (${stats.totalNotes} catatan aktif)
 🌐 **Mesin Penyerapan Web**: Aktif (Bing Live Search & Deep Web Scraper)
-⚡ **Anti-Loop Stream**: Terpasang (Batas maks 512 token & terminasi pengulangan aktif)
+⚡ **Anti-Loop Stream**: Aktif dengan batas output dinamis
 🎯 **Routing Prioritas**: Matematika ➔ Waktu ➔ Sapaan/Diagnostik ➔ Identitas ➔ Catatan ➔ Riset Web ➔ Vault
 
 *Tidak ditemukan adanya error atau crash. Sistem siap digunakan untuk percakapan, koding, dan penyerapan informasi web!*`;
@@ -470,7 +522,7 @@ cargo add [nama-crate]
   return null;
 }
 
-// Generate intelligent contextual response when local LLM is not active
+// Generate deterministic Obsidian and utility responses for the fallback path.
 function generateObsidianBrainResponse(
   lastUserMessage: string,
   absorbedArticle?: WebArticle | null,
@@ -669,29 +721,28 @@ ${topNote.content}
 ${matchedNotes.slice(1).map((n) => `- [[${n.title}]] (\`${n.relativePath}\`)`).join("\n") || "- Tidak ada catatan terkait lainnya."}`;
   }
 
-  // 11. Honest and helpful explanation when local LLM server is offline
-  return `### ⚠️ Model AI Lokal Sedang Offline
+  // 11. Explain when the configured AI provider is offline
+  return `  ### ⚠️ Nine Router Sedang Offline
 
 Pertanyaan Anda mengenai:
 > *"${lastUserMessage}"*
 
-Saat ini server model AI lokal (Ollama di port \`11434\` atau Hermes di port \`18434\`) sedang tidak aktif, sehingga saya belum dapat menjalankan penalaran neural network untuk menjawab pertanyaan ini secara dinamis.
+  Saat ini Nine Router tidak dapat dijangkau, jadi saya belum dapat memproses pertanyaan ini.
 
 ---
 
 ### 💡 Cara Mengaktifkan AI:
-1. Pastikan **Ollama** menyala di latar belakang (buka aplikasi **Ollama** di Start Menu atau jalankan \`ollama serve\`), atau jalankan [Start-Fwinobox.bat](file:///d:/hermes/Start-Fwinobox.bat).
-2. Anda juga bisa menempelkan link web atau menanyakan topik apa pun untuk diserap dari internet ke Obsidian!`;
+  Pastikan Nine Router berjalan dan API key Nine Router sudah diatur di \`.env.local\`.`;
 }
 
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const { messages, stream = true, model: requestedModel } = body as {
+    const { messages, model: requestedModel } = body as {
       messages?: MessagePayload[];
-      stream?: boolean;
       model?: string;
     };
+    const selectedModel = requestedModel;
 
     if (!messages || !Array.isArray(messages) || messages.length === 0) {
       return NextResponse.json(
@@ -702,6 +753,8 @@ export async function POST(req: NextRequest) {
 
     const lastUserMessage =
       [...messages].reverse().find((m) => m.role === "user")?.content || "Halo";
+    const isCodingRequest = isCodeRequest(lastUserMessage);
+    const maxOutputTokens = isCodingRequest ? 4096 : 2048;
 
     // 1. Detect Web Absorption from URLs in user message
     const detectedUrls = extractUrls(lastUserMessage);
@@ -738,6 +791,10 @@ export async function POST(req: NextRequest) {
 
     // 2. Build Obsidian Brain System Prompt
     let obsidianPrompt = buildObsidianBrainPrompt(lastUserMessage);
+    obsidianPrompt += `\n\nResponse rules: Answer only the current question, do not repeat sentences or phrases, and stop when the answer is complete. Never print the same paragraph twice.`;
+    if (isCodingRequest) {
+      obsidianPrompt += `\nFor this coding request, provide a complete, usable solution rather than stopping midway. Include all required code and briefly explain how to run or use it.`;
+    }
 
     // If specific web article was absorbed, inject it
     if (absorbedArticle) {
@@ -771,94 +828,60 @@ Instructions for this Web Knowledge:
       obsidianPrompt += `\nUse only the facts above to answer the user's question clearly in natural sentences. Do not copy raw labels or invent unrelated facts.\n`;
     }
 
-    // 3. Connect to AI Engine (Priority: 9Router 20128 -> Ollama 11434 -> Hermes 18434)
+    // Connect exclusively to Nine Router.
     const nineRouterUrl = process.env.NINEROUTER_URL || "http://127.0.0.1:20128/v1";
     const nineRouterKey = process.env.NINEROUTER_API_KEY || "";
     const nineRouterModel = process.env.NINEROUTER_MODEL || "";
-
-    const ollamaUrl = process.env.OLLAMA_URL || "http://127.0.0.1:11434/v1";
-    const localLlmUrl = process.env.LOCAL_LLM_URL || "http://127.0.0.1:18434/v1";
-    const localApiKey = process.env.LOCAL_LLM_API_KEY || "6xcq5LFBTUHkN-8VjjTRb_XLX-GephFj";
-    const localModel = process.env.LOCAL_LLM_MODEL || "qwen2.5-0.5b-instruct-q4_k_m";
 
     let activeUrl = "";
     let activeKey = "";
     let activeModelName = "";
     let useLlm = false;
 
-    const wantsOllama = requestedModel?.startsWith("ollama/");
-    const wantsHermes = requestedModel?.startsWith("hermes/");
-    const customNineRouterModel =
-      requestedModel && !wantsOllama && !wantsHermes && !requestedModel.startsWith("Fwinobox")
-        ? requestedModel
-        : "";
+    const isNineRouterModel = /^(gemini|cx|oc)\//.test(selectedModel || "");
+    const configuredNineRouterModel =
+      nineRouterModel && /^(gemini|cx|oc)\//.test(nineRouterModel)
+        ? nineRouterModel
+        : "cx/gpt-6-luna";
+    const requestedNineRouterModel = isNineRouterModel && selectedModel
+      ? selectedModel
+      : configuredNineRouterModel;
 
-    // 1. Primary: Check 9Router (port 20128) if configured and user didn't explicitly pick local Ollama/Hermes
-    if (nineRouterKey && !wantsOllama && !wantsHermes) {
+    if (!nineRouterKey) {
+      return NextResponse.json(
+        { error: "Nine Router API key belum diatur. Periksa konfigurasi .env.local." },
+        { status: 503 }
+      );
+    }
+
+    try {
+      const pingCtrl = new AbortController();
+      const timeout = setTimeout(() => pingCtrl.abort(), 1500);
+      let res: Response;
       try {
-        const pingCtrl = new AbortController();
-        const timeout = setTimeout(() => pingCtrl.abort(), 1500);
-        const res = await fetch(`${nineRouterUrl}/models`, {
+        res = await fetch(`${nineRouterUrl}/models`, {
           headers: { Authorization: `Bearer ${nineRouterKey}` },
           signal: pingCtrl.signal,
         });
+      } finally {
         clearTimeout(timeout);
-        if (res.ok) {
-          useLlm = true;
-          activeUrl = nineRouterUrl;
-          activeKey = nineRouterKey;
-          activeModelName = customNineRouterModel || nineRouterModel || "ag/gemini-4-hydrogen-tiered-high";
-        }
-      } catch {}
+      }
+
+      if (res.ok) {
+        useLlm = true;
+        activeUrl = nineRouterUrl;
+        activeKey = nineRouterKey;
+        activeModelName = requestedNineRouterModel;
+      }
+    } catch (error) {
+      console.warn("Nine Router availability check failed:", error);
     }
 
-    // 2. Check Ollama (port 11434) if selected explicitly or 9Router unavailable
-    if (!useLlm && !wantsHermes) {
-      try {
-        const pingCtrl = new AbortController();
-        const timeout = setTimeout(() => pingCtrl.abort(), 1500);
-        const res = await fetch(`${ollamaUrl}/models`, {
-          signal: pingCtrl.signal,
-        });
-        clearTimeout(timeout);
-        if (res.ok) {
-          const modelData = await res.json().catch(() => null);
-          const modelsList: { id: string }[] = modelData?.data || [];
-          const preferred =
-            modelsList.find((m) => /qwen2\.5:(3b|7b|14b)|llama3|gemma2/i.test(m.id)) ||
-            modelsList.find((m) => !m.id.includes("0.5b")) ||
-            modelsList[0];
-
-          const explicitOllama = wantsOllama ? requestedModel!.replace(/^ollama\//, "") : "";
-          if (explicitOllama || preferred?.id) {
-            useLlm = true;
-            activeUrl = ollamaUrl;
-            activeKey = "ollama";
-            activeModelName = explicitOllama || process.env.OLLAMA_MODEL || preferred.id;
-          }
-        }
-      } catch {}
-    }
-
-    // Fallback: Check Hermes llama-server (port 18434)
     if (!useLlm) {
-      try {
-        const pingCtrl = new AbortController();
-        const timeout = setTimeout(() => pingCtrl.abort(), 2000);
-        const res = await fetch(`${localLlmUrl}/models`, {
-          headers: { Authorization: `Bearer ${localApiKey}` },
-          signal: pingCtrl.signal,
-        });
-        clearTimeout(timeout);
-        if (res.ok) {
-          const modelData = await res.json().catch(() => null);
-          const detectedModel = modelData?.data?.[0]?.id || localModel;
-          useLlm = true;
-          activeUrl = localLlmUrl;
-          activeKey = localApiKey;
-          activeModelName = detectedModel;
-        }
-      } catch {}
+      return NextResponse.json(
+        { error: "Nine Router tidak dapat dijangkau. Pastikan Nine Router sedang berjalan." },
+        { status: 503 }
+      );
     }
 
     let llmStream: ReadableStream | null = null;
@@ -877,14 +900,21 @@ Instructions for this Web Knowledge:
           ],
           stream: true,
           temperature: isNineRouter ? 0.5 : 0.3,
-          max_tokens: isNineRouter ? 1500 : 600,
+          max_tokens: maxOutputTokens,
+          frequency_penalty: 0.15,
+          presence_penalty: 0.10,
         };
+
+        if (isNineRouter) {
+          llmPayload.tool_choice = "none";
+          if (isCodingRequest && selectedModel?.startsWith("oc/deepseek-")) {
+            llmPayload.enable_thinking = false;
+          }
+        }
 
         if (!isNineRouter) {
           llmPayload.top_p = 0.9;
-          llmPayload.repeat_penalty = 1.08;
-          llmPayload.frequency_penalty = 0.0;
-          llmPayload.presence_penalty = 0.0;
+          llmPayload.repeat_penalty = 1.15;
           llmPayload.stop = [
             "<|im_end|>",
             "<|im_start|>",
@@ -909,7 +939,16 @@ Instructions for this Web Knowledge:
         });
         clearTimeout(fetchTimeout);
 
-        if (llmResponse.ok && llmResponse.body) {
+        if (!llmResponse.ok) {
+          const errorBody = await llmResponse.text();
+          console.error("Nine Router chat request failed:", llmResponse.status, errorBody);
+          return NextResponse.json(
+            { error: `Nine Router menolak permintaan (HTTP ${llmResponse.status}). Coba model lain atau periksa kuota.` },
+            { status: 502 }
+          );
+        }
+
+        if (llmResponse.body) {
           const reader = llmResponse.body.getReader();
           const decoder = new TextDecoder();
           const encoder = new TextEncoder();
@@ -966,20 +1005,16 @@ Instructions for this Web Knowledge:
 
                         // Anti-loop protection: Terminate stream early if sentences repeat
                         accumulatedAssistantText += delta;
-                        const sentences = accumulatedAssistantText
-                          .split(/[.!?\n]+/)
-                          .map((s) => s.trim())
-                          .filter((s) => s.length > 15);
+                        if (!isCodingRequest && isRepetitiveText(accumulatedAssistantText)) {
+                          console.warn("Repetition loop detected, terminating stream cleanly.");
+                          controller.close();
+                          return;
+                        }
 
-                        if (sentences.length >= 3) {
-                          const lastS = sentences[sentences.length - 1];
-                          const prev1 = sentences[sentences.length - 2];
-                          const prev2 = sentences[sentences.length - 3];
-                          if (lastS === prev1 && prev1 === prev2) {
-                            console.warn("Repetition loop detected, terminating stream cleanly.");
-                            controller.close();
-                            return;
-                          }
+                        if (accumulatedAssistantText.length / 4 >= maxOutputTokens) {
+                          console.warn("Output token safety limit reached, terminating stream cleanly.");
+                          controller.close();
+                          return;
                         }
 
                         controller.enqueue(encoder.encode(delta));
@@ -1003,54 +1038,22 @@ Instructions for this Web Knowledge:
           });
         }
       } catch (err) {
-        console.warn("LLM streaming error, falling back to Obsidian Brain:", err);
+        console.error("Nine Router chat request failed:", err);
+        return NextResponse.json(
+          { error: "Gagal menghubungi Nine Router. Periksa koneksi lalu coba lagi." },
+          { status: 502 }
+        );
       }
     }
 
-    // If real LLM produced a stream, stream it directly to client
-    if (llmStream) {
-      return new Response(llmStream, {
-        headers: {
-          "Content-Type": "text/plain; charset=utf-8",
-          "Cache-Control": "no-cache, no-transform",
-          Connection: "keep-alive",
-        },
-      });
+    if (!llmStream) {
+      return NextResponse.json(
+        { error: "Nine Router tidak mengembalikan stream jawaban." },
+        { status: 502 }
+      );
     }
 
-    // Direct contextual response (with Web Absorption support)
-    const responseText = generateObsidianBrainResponse(
-      lastUserMessage,
-      absorbedArticle,
-      savedWebPath,
-      searchPackage
-    );
-
-    if (!stream) {
-      return NextResponse.json({
-        role: "assistant",
-        content: responseText,
-      });
-    }
-
-    const words = responseText.split(/(\s+)/);
-    const encoder = new TextEncoder();
-
-    const readableStream = new ReadableStream({
-      async start(controller) {
-        for (let i = 0; i < words.length; i++) {
-          const chunk = words[i];
-          controller.enqueue(encoder.encode(chunk));
-
-          const isPunctuation = /[.!?\n]/.test(chunk);
-          const delay = isPunctuation ? 20 : 10;
-          await new Promise((resolve) => setTimeout(resolve, delay));
-        }
-        controller.close();
-      },
-    });
-
-    return new Response(readableStream, {
+    return new Response(llmStream, {
       headers: {
         "Content-Type": "text/plain; charset=utf-8",
         "Cache-Control": "no-cache, no-transform",
